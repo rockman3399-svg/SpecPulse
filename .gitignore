@@ -1,0 +1,9 @@
+bin/
+obj/
+publish/
+publish_*/
+.vs/
+*.user
+*.suo
+*.log
+*_wpftmp.csproj
