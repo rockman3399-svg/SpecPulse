@@ -11,6 +11,7 @@ public partial class MainWindow : Window
 {
     private readonly MainViewModel _vm;
     private readonly Forms.NotifyIcon _trayIcon;
+    private readonly Dictionary<HardwareCategory, double> _scrollOffsets = new();
     private bool _isExplicitExit;
 
     public MainWindow()
@@ -18,6 +19,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         _vm = new MainViewModel();
         DataContext = _vm;
+        SourceInitialized += (_, _) => Services.ThemeService.ApplyWindowTitleBar(this, Services.ThemeService.CurrentIsDark);
 
         if (_vm.IsAdministrator)
         {
@@ -98,22 +100,54 @@ public partial class MainWindow : Window
         }
     }
 
+    private void SwitchCategory(HardwareCategory category)
+    {
+        if (_vm.SelectedCategory == category)
+            return;
+
+        _scrollOffsets[_vm.SelectedCategory] = MainScrollViewer.VerticalOffset;
+        _vm.SelectedCategory = category;
+
+        var targetOffset = _scrollOffsets.TryGetValue(category, out var saved) ? saved : 0;
+        Dispatcher.BeginInvoke(() => MainScrollViewer.ScrollToVerticalOffset(targetOffset),
+            System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
     private void NavItem_Click(object sender, RoutedEventArgs e)
     {
         if (sender is Button { Tag: HardwareCategory category })
-            _vm.SelectedCategory = category;
+            SwitchCategory(category);
     }
 
     private void SummaryCard_Click(object sender, RoutedEventArgs e)
     {
         if (sender is Button { Tag: HardwareCategory category })
-            _vm.SelectedCategory = category;
+            SwitchCategory(category);
     }
 
     private async void RefreshButton_Click(object sender, RoutedEventArgs e) => await _vm.RefreshAllAsync();
     private void ExportButton_Click(object sender, RoutedEventArgs e) => _vm.ExportReport();
     private void ThemeButton_Click(object sender, RoutedEventArgs e) => _vm.ToggleTheme();
     private void TrayButton_Click(object sender, RoutedEventArgs e) => HideToTray();
+
+    private void OpenSettings_Click(object sender, RoutedEventArgs e)
+    {
+        var win = new SettingsWindow(_vm) { Owner = this };
+        win.ShowDialog();
+    }
+
+    private void OpenAbout_Click(object sender, RoutedEventArgs e)
+    {
+        var win = new AboutWindow(_vm) { Owner = this };
+        win.ShowDialog();
+    }
+
+    private void ToggleBottomDrawer_Click(object sender, RoutedEventArgs e)
+    {
+        bool isOpen = BottomChartDrawer.Visibility == Visibility.Visible;
+        BottomChartDrawer.Visibility = isOpen ? Visibility.Collapsed : Visibility.Visible;
+        DrawerToggleBtn.Content = isOpen ? "▲" : "▼";
+    }
 
     private void ExitMenuItem_Click(object sender, RoutedEventArgs e)
     {
@@ -161,6 +195,18 @@ public partial class MainWindow : Window
     {
         if (sender is Button { Tag: PnpDeviceItem dev })
             await _vm.ToggleDeviceAsync(dev, false);
+    }
+
+    private const double DesignWidth = 960;
+    private const double DesignHeight = 640;
+
+    private void MainWindow_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        double scaleX = ActualWidth / DesignWidth;
+        double scaleY = ActualHeight / DesignHeight;
+        double scale = Math.Clamp(Math.Min(scaleX, scaleY), 0.7, 1.25);
+        RootScaleTransform.ScaleX = scale;
+        RootScaleTransform.ScaleY = scale;
     }
 
     private void ElevateButton_Click(object sender, RoutedEventArgs e)

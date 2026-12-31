@@ -10,6 +10,14 @@ public sealed class AppSettings
     public string TemperatureUnit { get; set; } = "C";
     public int? RefreshSeconds { get; set; } = 2;
     public bool MinimizeToTray { get; set; } = false;
+
+    // Alert thresholds (0 = disabled)
+    public double CpuTempWarnC { get; set; } = 80;
+    public double GpuTempWarnC { get; set; } = 85;
+    public double DiskTempWarnC { get; set; } = 60;
+    public double CpuUsageWarnPct { get; set; } = 95;
+    public double RamUsageWarnPct { get; set; } = 90;
+    public double DiskHealthLowPct { get; set; } = 20;
 }
 
 public static class SettingsService

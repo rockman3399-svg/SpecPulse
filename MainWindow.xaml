@@ -4,11 +4,12 @@
         xmlns:vm="clr-namespace:SpecPulse.ViewModels"
         xmlns:models="clr-namespace:SpecPulse.Models"
         Title="{Binding Loc[AppTitle]}"
-        Height="780" Width="1200"
-        MinHeight="600" MinWidth="960"
+        Height="600" Width="800"
+        MinHeight="480" MinWidth="640"
         WindowStartupLocation="CenterScreen"
         Background="{DynamicResource BgPrimary}"
-        Foreground="{DynamicResource TextPrimary}">
+        Foreground="{DynamicResource TextPrimary}"
+        SizeChanged="MainWindow_SizeChanged">
 
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis" />
@@ -19,7 +20,10 @@
         </CollectionViewSource>
     </Window.Resources>
 
-    <DockPanel>
+    <DockPanel x:Name="RootPanel">
+        <DockPanel.LayoutTransform>
+            <ScaleTransform x:Name="RootScaleTransform" ScaleX="1" ScaleY="1" />
+        </DockPanel.LayoutTransform>
         <!-- Top Menu Bar (consolidates File / Settings cleanly) -->
         <Menu DockPanel.Dock="Top" Padding="8,3" BorderBrush="{DynamicResource BorderBrushSubtle}" BorderThickness="0,0,0,1">
             <MenuItem Header="{Binding Loc[Menu_File]}">
@@ -31,70 +35,170 @@
             </MenuItem>
 
             <MenuItem Header="{Binding Loc[Menu_Settings]}">
-                <MenuItem Header="{Binding ThemeToggleLabel}" Click="ThemeButton_Click" />
+                <MenuItem Header="{Binding Loc[Menu_Options]}" Click="OpenSettings_Click" />
                 <Separator />
-                <MenuItem Header="{Binding Loc[Language]}">
-                    <MenuItem Header="繁體中文" Tag="zh-TW" Click="LanguageMenuItem_Click" />
-                    <MenuItem Header="English" Tag="en-US" Click="LanguageMenuItem_Click" />
-                </MenuItem>
-                <MenuItem Header="°C / °F">
-                    <MenuItem Header="°C (Celsius)" Tag="C" Click="UnitMenuItem_Click" />
-                    <MenuItem Header="°F (Fahrenheit)" Tag="F" Click="UnitMenuItem_Click" />
-                </MenuItem>
-                <MenuItem Header="{Binding Loc[RefreshRate]}">
-                    <MenuItem Header="1s" Tag="1" Click="RefreshMenuItem_Click" />
-                    <MenuItem Header="2s" Tag="2" Click="RefreshMenuItem_Click" />
-                    <MenuItem Header="5s" Tag="5" Click="RefreshMenuItem_Click" />
-                    <MenuItem Header="Pause" Tag="" Click="RefreshMenuItem_Click" />
-                </MenuItem>
+                <MenuItem Header="{Binding ThemeToggleLabel}" Click="ThemeButton_Click" />
+            </MenuItem>
+
+            <MenuItem Header="{Binding Loc[Menu_Help]}">
+                <MenuItem Header="{Binding Loc[Menu_About]}" Click="OpenAbout_Click" />
             </MenuItem>
         </Menu>
 
+        <!-- Bottom Live Status Bar + Expandable Trend Drawer (IObit SysInfo-style) -->
+        <StackPanel DockPanel.Dock="Bottom">
+            <Border Background="{DynamicResource BgSidebar}" BorderBrush="{DynamicResource BorderBrushSubtle}" BorderThickness="0,1,0,0" Padding="14,3">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock FontSize="11" Foreground="{DynamicResource TextSecondary}" Margin="0,0,18,0">
+                            <Run Text="CPU  " FontWeight="SemiBold" />
+                            <Run Text="{Binding CpuLegendValue, Mode=OneWay}" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold" />
+                            <Run Text=" (" /><Run Text="{Binding CpuUsageLegend, Mode=OneWay}" /><Run Text=")" />
+                        </TextBlock>
+                        <TextBlock FontSize="11" Foreground="{DynamicResource TextSecondary}">
+                            <Run Text="GPU  " FontWeight="SemiBold" />
+                            <Run Text="{Binding GpuLegendValue, Mode=OneWay}" Foreground="{DynamicResource AccentBlueBrush}" FontWeight="SemiBold" />
+                            <Run Text=" (" /><Run Text="{Binding Gpu0UsageLegend, Mode=OneWay}" /><Run Text=")" />
+                        </TextBlock>
+                    </StackPanel>
+
+                    <Button x:Name="DrawerToggleBtn" Grid.Column="1" Content="▲" Click="ToggleBottomDrawer_Click"
+                            Background="Transparent" BorderThickness="0" Foreground="{DynamicResource TextSecondary}"
+                            Cursor="Hand" Padding="10,0" FontSize="10" ToolTip="Toggle Live Charts" />
+
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <TextBlock FontSize="11" Foreground="{DynamicResource TextSecondary}" Margin="0,0,18,0">
+                            <Run Text="Disk  " FontWeight="SemiBold" />
+                            <Run Text="{Binding StorageLegendValue, Mode=OneWay}" Foreground="{DynamicResource WarnBrush}" FontWeight="SemiBold" />
+                        </TextBlock>
+                        <TextBlock FontSize="11" Foreground="{DynamicResource TextSecondary}">
+                            <Run Text="RAM  " FontWeight="SemiBold" />
+                            <Run Text="{Binding RamUsageLegend, Mode=OneWay}" Foreground="{DynamicResource AccentBlueBrush}" FontWeight="SemiBold" />
+                        </TextBlock>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <Border x:Name="BottomChartDrawer" Visibility="Collapsed" Background="{DynamicResource BgPrimary}" BorderBrush="{DynamicResource BorderBrushSubtle}" BorderThickness="0,1,0,0" Padding="10,8">
+                <UniformGrid Columns="4">
+                    <Border Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderBrushSubtle}" BorderThickness="1" CornerRadius="6" Padding="8,6" Margin="0,0,6,0">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,3">
+                                <TextBlock Text="CPU" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" />
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding CpuUsageLegend}" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Right" />
+                            </DockPanel>
+                            <Border Background="{DynamicResource BgChart}" CornerRadius="4" Padding="3,2">
+                                <Viewbox Stretch="Uniform" MaxHeight="52">
+                                    <Canvas Width="200" Height="60" ClipToBounds="True">
+                                        <Line X1="0" Y1="30" X2="200" Y2="30" Stroke="{DynamicResource ChartGrid}" StrokeDashArray="2,2" StrokeThickness="1" />
+                                        <Polyline Points="{Binding CpuUsageChartPoints}" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.8" />
+                                    </Canvas>
+                                </Viewbox>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+                    <Border Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderBrushSubtle}" BorderThickness="1" CornerRadius="6" Padding="8,6" Margin="0,0,6,0">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,3">
+                                <TextBlock Text="GPU 0" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" />
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding Gpu0UsageLegend}" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource AccentBlueBrush}" HorizontalAlignment="Right" />
+                            </DockPanel>
+                            <Border Background="{DynamicResource BgChart}" CornerRadius="4" Padding="3,2">
+                                <Viewbox Stretch="Uniform" MaxHeight="52">
+                                    <Canvas Width="200" Height="60" ClipToBounds="True">
+                                        <Line X1="0" Y1="30" X2="200" Y2="30" Stroke="{DynamicResource ChartGrid}" StrokeDashArray="2,2" StrokeThickness="1" />
+                                        <Polyline Points="{Binding Gpu0UsageChartPoints}" Stroke="{DynamicResource AccentBlueBrush}" StrokeThickness="1.8" />
+                                    </Canvas>
+                                </Viewbox>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+                    <Border Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderBrushSubtle}" BorderThickness="1" CornerRadius="6" Padding="8,6" Margin="0,0,6,0">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,3">
+                                <TextBlock Text="Disk" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" />
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding DiskUsageLegend}" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource WarnBrush}" HorizontalAlignment="Right" />
+                            </DockPanel>
+                            <Border Background="{DynamicResource BgChart}" CornerRadius="4" Padding="3,2">
+                                <Viewbox Stretch="Uniform" MaxHeight="52">
+                                    <Canvas Width="200" Height="60" ClipToBounds="True">
+                                        <Line X1="0" Y1="30" X2="200" Y2="30" Stroke="{DynamicResource ChartGrid}" StrokeDashArray="2,2" StrokeThickness="1" />
+                                        <Polyline Points="{Binding DiskUsageChartPoints}" Stroke="{DynamicResource WarnBrush}" StrokeThickness="1.8" />
+                                    </Canvas>
+                                </Viewbox>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+                    <Border Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderBrushSubtle}" BorderThickness="1" CornerRadius="6" Padding="8,6">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,3">
+                                <TextBlock Text="RAM" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" />
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding RamUsageLegend}" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource AccentBlueBrush}" HorizontalAlignment="Right" />
+                            </DockPanel>
+                            <Border Background="{DynamicResource BgChart}" CornerRadius="4" Padding="3,2">
+                                <Viewbox Stretch="Uniform" MaxHeight="52">
+                                    <Canvas Width="200" Height="60" ClipToBounds="True">
+                                        <Line X1="0" Y1="30" X2="200" Y2="30" Stroke="{DynamicResource ChartGrid}" StrokeDashArray="2,2" StrokeThickness="1" />
+                                        <Polyline Points="{Binding RamUsageChartPoints}" Stroke="{DynamicResource AccentBlueBrush}" StrokeThickness="1.8" />
+                                    </Canvas>
+                                </Viewbox>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+                </UniformGrid>
+            </Border>
+        </StackPanel>
+
         <Grid>
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="240" />
+                <ColumnDefinition Width="150" MinWidth="135" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
 
             <!-- Sidebar -->
             <Border Grid.Column="0" Background="{DynamicResource BgSidebar}" BorderBrush="{DynamicResource BorderBrushSubtle}" BorderThickness="0,0,1,0">
                 <DockPanel>
-                    <StackPanel DockPanel.Dock="Top" Margin="20,18,20,14">
+                    <StackPanel DockPanel.Dock="Top" Margin="10,12,10,8">
                         <StackPanel Orientation="Horizontal">
-                            <Border Width="10" Height="24" CornerRadius="4" Background="{DynamicResource AccentBrush}" Margin="0,0,10,0" />
-                            <TextBlock Text="SpecPulse" FontSize="20" FontWeight="Bold" />
+                            <Border Width="7" Height="18" CornerRadius="3" Background="{DynamicResource AccentBrush}" Margin="0,0,7,0" />
+                            <TextBlock Text="SpecPulse" FontSize="16" FontWeight="Bold" />
                         </StackPanel>
-                        <TextBlock Text="{Binding Loc[AppSubtitle]}" FontSize="11" Foreground="{DynamicResource TextMuted}" Margin="20,4,0,0" />
+                        <TextBlock Text="{Binding Loc[AppSubtitle]}" FontSize="10" Foreground="{DynamicResource TextMuted}" Margin="14,2,0,0" TextWrapping="Wrap" />
                     </StackPanel>
 
-                    <Border DockPanel.Dock="Bottom" Padding="16,12" BorderBrush="{DynamicResource BorderBrushSubtle}" BorderThickness="0,1,0,0">
+                    <Border DockPanel.Dock="Bottom" Padding="10,8" BorderBrush="{DynamicResource BorderBrushSubtle}" BorderThickness="0,1,0,0">
                         <StackPanel>
-                            <TextBlock FontSize="11" Foreground="{DynamicResource TextMuted}">
+                            <TextBlock FontSize="10" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap">
                                 <Run Text="{Binding Loc[LastUpdated], Mode=OneWay}" />
                                 <Run Text=": " />
                                 <Run Text="{Binding LastUpdatedText, Mode=OneWay}" Foreground="{DynamicResource TextSecondary}" />
                             </TextBlock>
-                            <TextBlock Text="{Binding StatusMessage}" FontSize="11" Foreground="{DynamicResource AccentBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                            <TextBlock Text="{Binding StatusMessage}" FontSize="10" Foreground="{DynamicResource AccentBrush}" TextWrapping="Wrap" Margin="0,3,0,0" />
                         </StackPanel>
                     </Border>
 
-                    <ItemsControl ItemsSource="{Binding NavItems}" Margin="10,4">
+                    <ItemsControl ItemsSource="{Binding NavItems}" Margin="6,2">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate DataType="{x:Type vm:NavItem}">
-                                <Button Click="NavItem_Click" Tag="{Binding Category}" Margin="0,2" Cursor="Hand" Background="Transparent" BorderThickness="0" Padding="0">
+                                <Button Click="NavItem_Click" Tag="{Binding Category}" Margin="0,1" Cursor="Hand" Background="Transparent" BorderThickness="0" Padding="0">
                                     <Button.Template>
                                         <ControlTemplate TargetType="Button">
-                                            <Border x:Name="navBorder" CornerRadius="8" Padding="12,9" Background="Transparent">
+                                            <Border x:Name="navBorder" CornerRadius="6" Padding="7,6" Background="Transparent">
                                                 <Grid>
                                                     <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="26" />
+                                                        <ColumnDefinition Width="20" />
                                                         <ColumnDefinition Width="*" />
                                                         <ColumnDefinition Width="Auto" />
                                                     </Grid.ColumnDefinitions>
-                                                    <TextBlock Grid.Column="0" Text="{Binding Icon}" FontSize="14" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" />
-                                                    <TextBlock Grid.Column="1" Text="{Binding Title}" FontSize="13" FontWeight="Medium" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" />
-                                                    <Border Grid.Column="2" x:Name="badgeBorder" CornerRadius="4" Padding="6,2" Background="{DynamicResource BgBadge}">
-                                                        <TextBlock Text="{Binding Badge}" FontSize="11" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold" />
+                                                    <TextBlock Grid.Column="0" Text="{Binding Icon}" FontSize="12" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding Title}" FontSize="11.5" FontWeight="Medium" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}" />
+                                                    <Border Grid.Column="2" x:Name="badgeBorder" CornerRadius="4" Padding="4,1" Background="{DynamicResource BgBadge}" Margin="3,0,0,0">
+                                                        <TextBlock Text="{Binding Badge}" FontSize="10" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold" />
                                                     </Border>
                                                 </Grid>
                                             </Border>
@@ -126,9 +230,9 @@
                 </Grid.RowDefinitions>
 
                 <!-- Clean Header -->
-                <Border Grid.Row="0" Padding="24,14" BorderBrush="{DynamicResource BorderBrushSubtle}" BorderThickness="0,0,0,1" Background="{DynamicResource BgPrimary}">
+                <Border Grid.Row="0" Padding="14,8" BorderBrush="{DynamicResource BorderBrushSubtle}" BorderThickness="0,0,0,1" Background="{DynamicResource BgPrimary}">
                     <DockPanel>
-                        <TextBlock DockPanel.Dock="Left" Text="{Binding SelectedCategoryTitle}" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <TextBlock DockPanel.Dock="Left" Text="{Binding SelectedCategoryTitle}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
 
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                             <Button x:Name="ElevateButton"
@@ -143,15 +247,20 @@
                 </Border>
 
                 <!-- Scrollable Body -->
-                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="24,20">
+                <ScrollViewer x:Name="MainScrollViewer" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="10,8">
                     <StackPanel>
-                        <Border x:Name="AdminBanner" Background="{DynamicResource BgAdminBanner}" BorderBrush="{DynamicResource BorderAdminBanner}" BorderThickness="1" CornerRadius="8" Padding="14,10" Margin="0,0,0,18">
-                            <TextBlock Text="{Binding Loc[AdminMissing]}" Foreground="{DynamicResource TextAdminBanner}" FontSize="12" />
+                        <Border x:Name="AdminBanner" Background="{DynamicResource BgAdminBanner}" BorderBrush="{DynamicResource BorderAdminBanner}" BorderThickness="1" CornerRadius="6" Padding="10,6" Margin="0,0,0,10">
+                            <TextBlock Text="{Binding Loc[AdminMissing]}" Foreground="{DynamicResource TextAdminBanner}" FontSize="11" TextWrapping="Wrap" />
+                        </Border>
+
+                        <Border Visibility="{Binding HasActiveAlert, Converter={StaticResource BoolToVis}}"
+                                Background="{DynamicResource BgBadgeCrit}" BorderBrush="{DynamicResource DangerBrush}" BorderThickness="1" CornerRadius="6" Padding="10,6" Margin="0,0,0,10">
+                            <TextBlock Text="{Binding AlertStatusText}" Foreground="{DynamicResource DangerBrush}" FontSize="11.5" FontWeight="SemiBold" TextWrapping="Wrap" />
                         </Border>
 
                         <!-- SUMMARY VIEW -->
                         <StackPanel Visibility="{Binding IsSummarySelected, Converter={StaticResource BoolToVis}}">
-                            <TextBlock Text="{Binding Loc[Sec_HardwareSummary]}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,12" />
+                            <TextBlock Text="{Binding Loc[Sec_HardwareSummary]}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,8" />
 
                             <ItemsControl ItemsSource="{Binding SummaryCards}">
                                 <ItemsControl.ItemsPanel>
@@ -161,19 +270,19 @@
                                 </ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate DataType="{x:Type models:SummaryCardModel}">
-                                        <Button Click="SummaryCard_Click" Tag="{Binding Category}" Margin="0,0,12,12" Background="Transparent" BorderThickness="0" Padding="0" Cursor="Hand">
+                                        <Button Click="SummaryCard_Click" Tag="{Binding Category}" Margin="0,0,8,8" Background="Transparent" BorderThickness="0" Padding="0" Cursor="Hand">
                                             <Button.Template>
                                                 <ControlTemplate TargetType="Button">
-                                                    <Border x:Name="card" Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderBrushSubtle}" BorderThickness="1" CornerRadius="10" Padding="16,14">
+                                                    <Border x:Name="card" Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderBrushSubtle}" BorderThickness="1" CornerRadius="8" Padding="10,8">
                                                         <StackPanel>
-                                                            <DockPanel Margin="0,0,0,8">
-                                                                <TextBlock Text="{Binding Title}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" />
-                                                                <Border x:Name="tempBadge" DockPanel.Dock="Right" HorizontalAlignment="Right" CornerRadius="4" Padding="6,2" Background="{DynamicResource BgBadgeGood}">
-                                                                    <TextBlock x:Name="tempText" Text="{Binding BadgeText}" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" />
+                                                            <DockPanel Margin="0,0,0,4">
+                                                                <TextBlock Text="{Binding Title}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" TextTrimming="CharacterEllipsis" />
+                                                                <Border x:Name="tempBadge" DockPanel.Dock="Right" HorizontalAlignment="Right" CornerRadius="4" Padding="4,1" Background="{DynamicResource BgBadgeGood}">
+                                                                    <TextBlock x:Name="tempText" Text="{Binding BadgeText}" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" />
                                                                 </Border>
                                                             </DockPanel>
-                                                            <TextBlock Text="{Binding PrimaryText}" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                                            <TextBlock Text="{Binding SecondaryText}" FontSize="12" Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis" Margin="0,4,0,0" />
+                                                            <TextBlock Text="{Binding PrimaryText}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding PrimaryText}" />
+                                                            <TextBlock Text="{Binding SecondaryText}" FontSize="10" Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis" ToolTip="{Binding SecondaryText}" Margin="0,2,0,0" />
                                                         </StackPanel>
                                                     </Border>
                                                     <ControlTemplate.Triggers>
@@ -200,27 +309,27 @@
                             </ItemsControl>
 
                             <!-- Temperature Trend Chart -->
-                            <Border Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderBrushSubtle}" BorderThickness="1" CornerRadius="10" Padding="18,16" Margin="0,8,12,0">
+                            <Border Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderBrushSubtle}" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,4,8,0">
                                 <StackPanel>
-                                    <DockPanel Margin="0,0,0,12">
-                                        <TextBlock Text="{Binding Loc[Sec_TempTrend]}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" />
+                                    <DockPanel Margin="0,0,0,8">
+                                        <TextBlock Text="{Binding Loc[Sec_TempTrend]}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" />
                                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
-                                            <Ellipse Width="8" Height="8" Fill="{DynamicResource AccentBrush}" Margin="0,0,6,0" />
-                                            <TextBlock FontSize="12" Foreground="{DynamicResource TextSecondary}" Margin="0,0,14,0">
+                                            <Ellipse Width="7" Height="7" Fill="{DynamicResource AccentBrush}" Margin="0,0,4,0" />
+                                            <TextBlock FontSize="11" Foreground="{DynamicResource TextSecondary}" Margin="0,0,10,0">
                                                 <Run Text="{Binding Loc[Legend_CPU], Mode=OneWay}" />
                                                 <Run Text=": " />
                                                 <Run Text="{Binding CpuLegendValue, Mode=OneWay}" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold" />
                                             </TextBlock>
 
-                                            <Ellipse Width="8" Height="8" Fill="{DynamicResource AccentBlueBrush}" Margin="0,0,6,0" />
-                                            <TextBlock FontSize="12" Foreground="{DynamicResource TextSecondary}" Margin="0,0,14,0">
+                                            <Ellipse Width="7" Height="7" Fill="{DynamicResource AccentBlueBrush}" Margin="0,0,4,0" />
+                                            <TextBlock FontSize="11" Foreground="{DynamicResource TextSecondary}" Margin="0,0,10,0">
                                                 <Run Text="{Binding Loc[Legend_GPU], Mode=OneWay}" />
                                                 <Run Text=": " />
                                                 <Run Text="{Binding GpuLegendValue, Mode=OneWay}" Foreground="{DynamicResource AccentBlueBrush}" FontWeight="SemiBold" />
                                             </TextBlock>
 
-                                            <Ellipse Width="8" Height="8" Fill="{DynamicResource WarnBrush}" Margin="0,0,6,0" />
-                                            <TextBlock FontSize="12" Foreground="{DynamicResource TextSecondary}">
+                                            <Ellipse Width="7" Height="7" Fill="{DynamicResource WarnBrush}" Margin="0,0,4,0" />
+                                            <TextBlock FontSize="11" Foreground="{DynamicResource TextSecondary}">
                                                 <Run Text="{Binding Loc[Legend_Storage], Mode=OneWay}" />
                                                 <Run Text=": " />
                                                 <Run Text="{Binding StorageLegendValue, Mode=OneWay}" Foreground="{DynamicResource WarnBrush}" FontWeight="SemiBold" />
@@ -228,23 +337,169 @@
                                         </StackPanel>
                                     </DockPanel>
 
-                                    <Border Background="{DynamicResource BgChart}" CornerRadius="6" Padding="12,10">
-                                        <Canvas Width="680" Height="150" HorizontalAlignment="Left" ClipToBounds="True">
-                                            <Line X1="0" Y1="37" X2="680" Y2="37" Stroke="{DynamicResource ChartGrid}" StrokeDashArray="3,3" StrokeThickness="1" />
-                                            <Line X1="0" Y1="75" X2="680" Y2="75" Stroke="{DynamicResource ChartGrid}" StrokeDashArray="3,3" StrokeThickness="1" />
-                                            <Line X1="0" Y1="112" X2="680" Y2="112" Stroke="{DynamicResource ChartGrid}" StrokeDashArray="3,3" StrokeThickness="1" />
+                                    <Border Background="{DynamicResource BgChart}" CornerRadius="6" Padding="8,6">
+                                        <Viewbox Stretch="Uniform" StretchDirection="Both" HorizontalAlignment="Stretch" MaxHeight="130">
+                                            <Canvas Width="680" Height="150" ClipToBounds="True">
+                                                <Line X1="0" Y1="37" X2="680" Y2="37" Stroke="{DynamicResource ChartGrid}" StrokeDashArray="3,3" StrokeThickness="1" />
+                                                <Line X1="0" Y1="75" X2="680" Y2="75" Stroke="{DynamicResource ChartGrid}" StrokeDashArray="3,3" StrokeThickness="1" />
+                                                <Line X1="0" Y1="112" X2="680" Y2="112" Stroke="{DynamicResource ChartGrid}" StrokeDashArray="3,3" StrokeThickness="1" />
 
-                                            <TextBlock Text="{Binding ChartHighLabel}" FontSize="10" Foreground="{DynamicResource TextMuted}" Canvas.Left="2" Canvas.Top="0" />
-                                            <TextBlock Text="{Binding ChartMidLabel}" FontSize="10" Foreground="{DynamicResource TextMuted}" Canvas.Left="2" Canvas.Top="62" />
-                                            <TextBlock Text="{Binding ChartLowLabel}" FontSize="10" Foreground="{DynamicResource TextMuted}" Canvas.Left="2" Canvas.Top="132" />
+                                                <TextBlock Text="{Binding ChartHighLabel}" FontSize="10" Foreground="{DynamicResource TextMuted}" Canvas.Left="2" Canvas.Top="0" />
+                                                <TextBlock Text="{Binding ChartMidLabel}" FontSize="10" Foreground="{DynamicResource TextMuted}" Canvas.Left="2" Canvas.Top="62" />
+                                                <TextBlock Text="{Binding ChartLowLabel}" FontSize="10" Foreground="{DynamicResource TextMuted}" Canvas.Left="2" Canvas.Top="132" />
 
-                                            <Polyline Points="{Binding StorageChartPoints}" Stroke="{DynamicResource WarnBrush}" StrokeThickness="2" />
-                                            <Polyline Points="{Binding GpuChartPoints}" Stroke="{DynamicResource AccentBlueBrush}" StrokeThickness="2" />
-                                            <Polyline Points="{Binding CpuChartPoints}" Stroke="{DynamicResource AccentBrush}" StrokeThickness="2.2" />
-                                        </Canvas>
+                                                <Polyline Points="{Binding StorageChartPoints}" Stroke="{DynamicResource WarnBrush}" StrokeThickness="2" />
+                                                <Polyline Points="{Binding GpuChartPoints}" Stroke="{DynamicResource AccentBlueBrush}" StrokeThickness="2" />
+                                                <Polyline Points="{Binding CpuChartPoints}" Stroke="{DynamicResource AccentBrush}" StrokeThickness="2.2" />
+                                            </Canvas>
+                                        </Viewbox>
                                     </Border>
                                 </StackPanel>
                             </Border>
+
+                            <!-- Task Manager-style Performance Charts -->
+                            <TextBlock Text="{Binding Loc[Sec_PerfTrends]}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" Margin="0,10,0,6" />
+                            <UniformGrid Columns="3" Margin="0,0,0,4">
+                                <Border Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderBrushSubtle}" BorderThickness="1" CornerRadius="8" Padding="8,6" Margin="0,0,8,8">
+                                    <StackPanel>
+                                        <DockPanel Margin="0,0,0,4">
+                                            <TextBlock Text="CPU" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" />
+                                            <TextBlock DockPanel.Dock="Right" Text="{Binding CpuUsageLegend}" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" />
+                                        </DockPanel>
+                                        <Border Background="{DynamicResource BgChart}" CornerRadius="4" Padding="4,3">
+                                            <Viewbox Stretch="Uniform" MaxHeight="62">
+                                                <Canvas Width="200" Height="60" ClipToBounds="True">
+                                                    <Line X1="0" Y1="15" X2="200" Y2="15" Stroke="{DynamicResource ChartGrid}" StrokeThickness="0.6" />
+                                                    <Line X1="0" Y1="30" X2="200" Y2="30" Stroke="{DynamicResource ChartGrid}" StrokeThickness="0.6" />
+                                                    <Line X1="0" Y1="45" X2="200" Y2="45" Stroke="{DynamicResource ChartGrid}" StrokeThickness="0.6" />
+                                                    <Line X1="50" Y1="0" X2="50" Y2="60" Stroke="{DynamicResource ChartGrid}" StrokeThickness="0.6" />
+                                                    <Line X1="100" Y1="0" X2="100" Y2="60" Stroke="{DynamicResource ChartGrid}" StrokeThickness="0.6" />
+                                                    <Line X1="150" Y1="0" X2="150" Y2="60" Stroke="{DynamicResource ChartGrid}" StrokeThickness="0.6" />
+                                                    <Polygon Points="{Binding CpuUsageAreaPoints}" Fill="{DynamicResource AccentBrush}" Opacity="0.22" />
+                                                    <Polyline Points="{Binding CpuUsageChartPoints}" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.8" />
+                                                    <TextBlock Text="100%" FontSize="7" Foreground="{DynamicResource TextMuted}" Canvas.Left="2" Canvas.Top="1" />
+                                                </Canvas>
+                                            </Viewbox>
+                                        </Border>
+                                    </StackPanel>
+                                </Border>
+                                <Border Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderBrushSubtle}" BorderThickness="1" CornerRadius="8" Padding="8,6" Margin="0,0,8,8">
+                                    <StackPanel>
+                                        <DockPanel Margin="0,0,0,4">
+                                            <TextBlock Text="RAM" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" />
+                                            <TextBlock DockPanel.Dock="Right" Text="{Binding RamUsageLegend}" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource AccentBlueBrush}" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" />
+                                        </DockPanel>
+                                        <Border Background="{DynamicResource BgChart}" CornerRadius="4" Padding="4,3">
+                                            <Viewbox Stretch="Uniform" MaxHeight="62">
+                                                <Canvas Width="200" Height="60" ClipToBounds="True">
+                                                    <Line X1="0" Y1="15" X2="200" Y2="15" Stroke="{DynamicResource ChartGrid}" StrokeThickness="0.6" />
+                                                    <Line X1="0" Y1="30" X2="200" Y2="30" Stroke="{DynamicResource ChartGrid}" StrokeThickness="0.6" />
+                                                    <Line X1="0" Y1="45" X2="200" Y2="45" Stroke="{DynamicResource ChartGrid}" StrokeThickness="0.6" />
+                                                    <Line X1="50" Y1="0" X2="50" Y2="60" Stroke="{DynamicResource ChartGrid}" StrokeThickness="0.6" />
+                                                    <Line X1="100" Y1="0" X2="100" Y2="60" Stroke="{DynamicResource ChartGrid}" StrokeThickness="0.6" />
+                                                    <Line X1="150" Y1="0" X2="150" Y2="60" Stroke="{DynamicResource ChartGrid}" StrokeThickness="0.6" />
+                                                    <Polygon Points="{Binding RamUsageAreaPoints}" Fill="{DynamicResource AccentBlueBrush}" Opacity="0.22" />
+                                                    <Polyline Points="{Binding RamUsageChartPoints}" Stroke="{DynamicResource AccentBlueBrush}" StrokeThickness="1.8" />
+                                                    <TextBlock Text="{Binding RamMaxLabel}" FontSize="7" Foreground="{DynamicResource TextMuted}" Canvas.Left="2" Canvas.Top="1" />
+                                                </Canvas>
+                                            </Viewbox>
+                                        </Border>
+                                    </StackPanel>
+                                </Border>
+                                <Border Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderBrushSubtle}" BorderThickness="1" CornerRadius="8" Padding="8,6" Margin="0,0,8,8">
+                                    <StackPanel>
+                                        <DockPanel Margin="0,0,0,4">
+                                            <TextBlock Text="GPU 0" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" />
+                                            <TextBlock DockPanel.Dock="Right" Text="{Binding Gpu0UsageLegend}" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource AccentBlueBrush}" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" />
+                                        </DockPanel>
+                                        <Border Background="{DynamicResource BgChart}" CornerRadius="4" Padding="4,3">
+                                            <Viewbox Stretch="Uniform" MaxHeight="62">
+                                                <Canvas Width="200" Height="60" ClipToBounds="True">
+                                                    <Line X1="0" Y1="15" X2="200" Y2="15" Stroke="{DynamicResource ChartGrid}" StrokeThickness="0.6" />
+                                                    <Line X1="0" Y1="30" X2="200" Y2="30" Stroke="{DynamicResource ChartGrid}" StrokeThickness="0.6" />
+                                                    <Line X1="0" Y1="45" X2="200" Y2="45" Stroke="{DynamicResource ChartGrid}" StrokeThickness="0.6" />
+                                                    <Line X1="50" Y1="0" X2="50" Y2="60" Stroke="{DynamicResource ChartGrid}" StrokeThickness="0.6" />
+                                                    <Line X1="100" Y1="0" X2="100" Y2="60" Stroke="{DynamicResource ChartGrid}" StrokeThickness="0.6" />
+                                                    <Line X1="150" Y1="0" X2="150" Y2="60" Stroke="{DynamicResource ChartGrid}" StrokeThickness="0.6" />
+                                                    <Polygon Points="{Binding Gpu0UsageAreaPoints}" Fill="{DynamicResource AccentBlueBrush}" Opacity="0.22" />
+                                                    <Polyline Points="{Binding Gpu0UsageChartPoints}" Stroke="{DynamicResource AccentBlueBrush}" StrokeThickness="1.8" />
+                                                    <TextBlock Text="100%" FontSize="7" Foreground="{DynamicResource TextMuted}" Canvas.Left="2" Canvas.Top="1" />
+                                                </Canvas>
+                                            </Viewbox>
+                                        </Border>
+                                    </StackPanel>
+                                </Border>
+                                <Border Visibility="{Binding HasGpu1, Converter={StaticResource BoolToVis}}" Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderBrushSubtle}" BorderThickness="1" CornerRadius="8" Padding="8,6" Margin="0,0,8,8">
+                                    <StackPanel>
+                                        <DockPanel Margin="0,0,0,4">
+                                            <TextBlock Text="GPU 1" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" />
+                                            <TextBlock DockPanel.Dock="Right" Text="{Binding Gpu1UsageLegend}" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource AccentBlueBrush}" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" />
+                                        </DockPanel>
+                                        <Border Background="{DynamicResource BgChart}" CornerRadius="4" Padding="4,3">
+                                            <Viewbox Stretch="Uniform" MaxHeight="62">
+                                                <Canvas Width="200" Height="60" ClipToBounds="True">
+                                                    <Line X1="0" Y1="15" X2="200" Y2="15" Stroke="{DynamicResource ChartGrid}" StrokeThickness="0.6" />
+                                                    <Line X1="0" Y1="30" X2="200" Y2="30" Stroke="{DynamicResource ChartGrid}" StrokeThickness="0.6" />
+                                                    <Line X1="0" Y1="45" X2="200" Y2="45" Stroke="{DynamicResource ChartGrid}" StrokeThickness="0.6" />
+                                                    <Line X1="50" Y1="0" X2="50" Y2="60" Stroke="{DynamicResource ChartGrid}" StrokeThickness="0.6" />
+                                                    <Line X1="100" Y1="0" X2="100" Y2="60" Stroke="{DynamicResource ChartGrid}" StrokeThickness="0.6" />
+                                                    <Line X1="150" Y1="0" X2="150" Y2="60" Stroke="{DynamicResource ChartGrid}" StrokeThickness="0.6" />
+                                                    <Polygon Points="{Binding Gpu1UsageAreaPoints}" Fill="{DynamicResource AccentBlueBrush}" Opacity="0.22" />
+                                                    <Polyline Points="{Binding Gpu1UsageChartPoints}" Stroke="{DynamicResource AccentBlueBrush}" StrokeThickness="1.8" />
+                                                    <TextBlock Text="100%" FontSize="7" Foreground="{DynamicResource TextMuted}" Canvas.Left="2" Canvas.Top="1" />
+                                                </Canvas>
+                                            </Viewbox>
+                                        </Border>
+                                    </StackPanel>
+                                </Border>
+                                <Border Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderBrushSubtle}" BorderThickness="1" CornerRadius="8" Padding="8,6" Margin="0,0,8,8">
+                                    <StackPanel>
+                                        <DockPanel Margin="0,0,0,4">
+                                            <TextBlock Text="Disk" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" />
+                                            <TextBlock DockPanel.Dock="Right" Text="{Binding DiskUsageLegend}" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource WarnBrush}" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" />
+                                        </DockPanel>
+                                        <Border Background="{DynamicResource BgChart}" CornerRadius="4" Padding="4,3">
+                                            <Viewbox Stretch="Uniform" MaxHeight="62">
+                                                <Canvas Width="200" Height="60" ClipToBounds="True">
+                                                    <Line X1="0" Y1="15" X2="200" Y2="15" Stroke="{DynamicResource ChartGrid}" StrokeThickness="0.6" />
+                                                    <Line X1="0" Y1="30" X2="200" Y2="30" Stroke="{DynamicResource ChartGrid}" StrokeThickness="0.6" />
+                                                    <Line X1="0" Y1="45" X2="200" Y2="45" Stroke="{DynamicResource ChartGrid}" StrokeThickness="0.6" />
+                                                    <Line X1="50" Y1="0" X2="50" Y2="60" Stroke="{DynamicResource ChartGrid}" StrokeThickness="0.6" />
+                                                    <Line X1="100" Y1="0" X2="100" Y2="60" Stroke="{DynamicResource ChartGrid}" StrokeThickness="0.6" />
+                                                    <Line X1="150" Y1="0" X2="150" Y2="60" Stroke="{DynamicResource ChartGrid}" StrokeThickness="0.6" />
+                                                    <Polygon Points="{Binding DiskUsageAreaPoints}" Fill="{DynamicResource WarnBrush}" Opacity="0.22" />
+                                                    <Polyline Points="{Binding DiskUsageChartPoints}" Stroke="{DynamicResource WarnBrush}" StrokeThickness="1.8" />
+                                                    <TextBlock Text="100%" FontSize="7" Foreground="{DynamicResource TextMuted}" Canvas.Left="2" Canvas.Top="1" />
+                                                </Canvas>
+                                            </Viewbox>
+                                        </Border>
+                                    </StackPanel>
+                                </Border>
+                                <Border Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderBrushSubtle}" BorderThickness="1" CornerRadius="8" Padding="8,6" Margin="0,0,8,8">
+                                    <StackPanel>
+                                        <DockPanel Margin="0,0,0,4">
+                                            <TextBlock Text="Network" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" />
+                                            <TextBlock DockPanel.Dock="Right" Text="{Binding NetUsageLegend}" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" />
+                                        </DockPanel>
+                                        <Border Background="{DynamicResource BgChart}" CornerRadius="4" Padding="4,3">
+                                            <Viewbox Stretch="Uniform" MaxHeight="62">
+                                                <Canvas Width="200" Height="60" ClipToBounds="True">
+                                                    <Line X1="0" Y1="15" X2="200" Y2="15" Stroke="{DynamicResource ChartGrid}" StrokeThickness="0.6" />
+                                                    <Line X1="0" Y1="30" X2="200" Y2="30" Stroke="{DynamicResource ChartGrid}" StrokeThickness="0.6" />
+                                                    <Line X1="0" Y1="45" X2="200" Y2="45" Stroke="{DynamicResource ChartGrid}" StrokeThickness="0.6" />
+                                                    <Line X1="50" Y1="0" X2="50" Y2="60" Stroke="{DynamicResource ChartGrid}" StrokeThickness="0.6" />
+                                                    <Line X1="100" Y1="0" X2="100" Y2="60" Stroke="{DynamicResource ChartGrid}" StrokeThickness="0.6" />
+                                                    <Line X1="150" Y1="0" X2="150" Y2="60" Stroke="{DynamicResource ChartGrid}" StrokeThickness="0.6" />
+                                                    <Polygon Points="{Binding NetUsageAreaPoints}" Fill="{DynamicResource AccentBrush}" Opacity="0.22" />
+                                                    <Polyline Points="{Binding NetUsageChartPoints}" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.8" />
+                                                    <Polyline Points="{Binding NetTxChartPoints}" Stroke="{DynamicResource AccentBlueBrush}" StrokeThickness="1.4" StrokeDashArray="3,2" />
+                                                    <TextBlock Text="{Binding NetMaxLabel}" FontSize="7" Foreground="{DynamicResource TextMuted}" Canvas.Left="2" Canvas.Top="1" />
+                                                </Canvas>
+                                            </Viewbox>
+                                        </Border>
+                                    </StackPanel>
+                                </Border>
+                            </UniformGrid>
                         </StackPanel>
 
                         <!-- DEVICES VIEW -->
@@ -271,7 +526,8 @@
                                     <TextBlock Text="{Binding Loc[Dev_Empty]}" FontSize="12" Foreground="{DynamicResource TextMuted}"
                                                Visibility="{Binding HasNoDevices, Converter={StaticResource BoolToVis}}" />
 
-                                    <ItemsControl ItemsSource="{Binding Devices}">
+                                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                                        <ItemsControl ItemsSource="{Binding Devices}" MinWidth="480">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate DataType="{x:Type models:PnpDeviceItem}">
                                                 <Border BorderBrush="{DynamicResource RowDivider}" BorderThickness="0,0,0,1" Padding="0,8">
@@ -301,7 +557,8 @@
                                                 </DataTemplate.Triggers>
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
+                                        </ItemsControl>
+                                    </ScrollViewer>
                                 </StackPanel>
                             </Border>
                         </StackPanel>
@@ -319,8 +576,8 @@
                                             <GroupStyle>
                                                 <GroupStyle.HeaderTemplate>
                                                     <DataTemplate>
-                                                        <Border Background="{DynamicResource BgBadge}" CornerRadius="6" Padding="10,5" Margin="0,12,0,4">
-                                                            <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource AccentBlueBrush}" />
+                                                        <Border Background="{DynamicResource BgBadge}" CornerRadius="6" Padding="10,5" Margin="0,10,0,4">
+                                                            <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource AccentBlueBrush}" TextWrapping="Wrap" />
                                                         </Border>
                                                     </DataTemplate>
                                                 </GroupStyle.HeaderTemplate>
@@ -331,11 +588,11 @@
                                                 <Border BorderBrush="{DynamicResource RowDivider}" BorderThickness="0,0,0,1" Padding="10,6">
                                                     <Grid>
                                                         <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="220" />
+                                                            <ColumnDefinition Width="155" />
                                                             <ColumnDefinition Width="*" />
                                                         </Grid.ColumnDefinitions>
-                                                        <TextBlock Grid.Column="0" Text="{Binding Label}" FontSize="12" Foreground="{DynamicResource TextSecondary}" FontWeight="Medium" />
-                                                        <TextBlock Grid.Column="1" Text="{Binding Value}" FontSize="12" Foreground="{DynamicResource TextPrimary}" TextWrapping="Wrap" />
+                                                        <TextBlock Grid.Column="0" Text="{Binding Label}" FontSize="12" Foreground="{DynamicResource TextSecondary}" FontWeight="Medium" TextWrapping="Wrap" Margin="0,0,8,0" />
+                                                        <TextBox Grid.Column="1" Text="{Binding Value, Mode=OneWay}" IsReadOnly="True" BorderThickness="0" Background="Transparent" Padding="0" FontSize="12" Foreground="{DynamicResource TextPrimary}" TextWrapping="Wrap" VerticalContentAlignment="Center" />
                                                     </Grid>
                                                 </Border>
                                             </DataTemplate>
@@ -350,25 +607,26 @@
                                     <TextBlock Text="{Binding Loc[Sec_NoSensors]}" FontSize="12" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap"
                                                Visibility="{Binding HasNoSensors, Converter={StaticResource BoolToVis}}" />
 
-                                    <ItemsControl ItemsSource="{Binding CurrentSensors}">
+                                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                                        <ItemsControl ItemsSource="{Binding CurrentSensors}">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate DataType="{x:Type models:SensorReading}">
-                                                <Border BorderBrush="{DynamicResource RowDivider}" BorderThickness="0,0,0,1" Padding="0,7">
+                                                <Border BorderBrush="{DynamicResource RowDivider}" BorderThickness="0,0,0,1" Padding="0,6">
                                                     <Grid>
                                                         <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="210" />
-                                                            <ColumnDefinition Width="*" />
-                                                            <ColumnDefinition Width="110" />
-                                                            <ColumnDefinition Width="105" />
-                                                            <ColumnDefinition Width="105" />
-                                                            <ColumnDefinition Width="105" />
+                                                            <ColumnDefinition Width="1.2*" MinWidth="90" />
+                                                            <ColumnDefinition Width="1.5*" MinWidth="100" />
+                                                            <ColumnDefinition Width="0.8*" MinWidth="65" />
+                                                            <ColumnDefinition Width="70" />
+                                                            <ColumnDefinition Width="70" />
+                                                            <ColumnDefinition Width="70" />
                                                         </Grid.ColumnDefinitions>
-                                                        <TextBlock Grid.Column="0" Text="{Binding HardwareName}" FontSize="12" Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
-                                                        <TextBlock Grid.Column="1" Text="{Binding SensorName}" FontSize="12" Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis" />
-                                                        <TextBlock Grid.Column="2" Text="{Binding SensorType}" FontSize="11" Foreground="{DynamicResource TextSecondary}" />
-                                                        <TextBlock Grid.Column="3" x:Name="valText" Text="{Binding FormattedValue}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" />
-                                                        <TextBlock Grid.Column="4" Text="{Binding FormattedMin}" FontSize="12" Foreground="{DynamicResource TextMuted}" />
-                                                        <TextBlock Grid.Column="5" Text="{Binding FormattedMax}" FontSize="12" Foreground="{DynamicResource TextMuted}" />
+                                                        <TextBlock Grid.Column="0" Text="{Binding HardwareName}" FontSize="11.5" Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis" ToolTip="{Binding HardwareName}" Margin="0,0,6,0" />
+                                                        <TextBlock Grid.Column="1" Text="{Binding SensorName}" FontSize="11.5" Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis" ToolTip="{Binding SensorName}" Margin="0,0,6,0" />
+                                                        <TextBlock Grid.Column="2" Text="{Binding SensorType}" FontSize="11" Foreground="{DynamicResource TextSecondary}" TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock Grid.Column="3" x:Name="valText" Text="{Binding FormattedValue}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock Grid.Column="4" Text="{Binding FormattedMin}" FontSize="11.5" Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock Grid.Column="5" Text="{Binding FormattedMax}" FontSize="11.5" Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis" />
                                                     </Grid>
                                                 </Border>
                                                 <DataTemplate.Triggers>
@@ -384,7 +642,8 @@
                                                 </DataTemplate.Triggers>
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
+                                        </ItemsControl>
+                                    </ScrollViewer>
                                 </StackPanel>
                             </Border>
                         </StackPanel>

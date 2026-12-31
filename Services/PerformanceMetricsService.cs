@@ -16,6 +16,10 @@ public sealed class PerformanceSnapshot
     public double MemoryAvailableGb { get; init; }
     public double MemoryCommittedGb { get; init; }
     public double MemoryCommitLimitGb { get; init; }
+    public double MemoryCommitPeakGb { get; init; }
+    public double SystemCacheGb { get; init; }
+    public double KernelPagedMb { get; init; }
+    public double KernelNonpagedMb { get; init; }
     public uint MemoryLoadPercent { get; init; }
 
     public double NetworkRxKbps { get; init; }
@@ -63,6 +67,17 @@ public sealed class PerformanceMetricsService
 
         var (rxKbps, txKbps) = ReadNetworkThroughput();
 
+        double commitPeakGb = 0, sysCacheGb = 0, kernelPagedMb = 0, kernelNonpagedMb = 0;
+        var pi = new PERFORMANCE_INFORMATION { cb = (uint)Marshal.SizeOf<PERFORMANCE_INFORMATION>() };
+        if (GetPerformanceInfo(out pi, pi.cb))
+        {
+            double pageSize = (double)pi.PageSize;
+            commitPeakGb = pi.CommitPeak.ToUInt64() * pageSize / (1024.0 * 1024 * 1024);
+            sysCacheGb = pi.SystemCache.ToUInt64() * pageSize / (1024.0 * 1024 * 1024);
+            kernelPagedMb = pi.KernelPaged.ToUInt64() * pageSize / (1024.0 * 1024);
+            kernelNonpagedMb = pi.KernelNonpaged.ToUInt64() * pageSize / (1024.0 * 1024);
+        }
+
         return new PerformanceSnapshot
         {
             ProcessCount = procs.Length,
@@ -74,6 +89,10 @@ public sealed class PerformanceMetricsService
             MemoryAvailableGb = availGb,
             MemoryCommittedGb = commitUsedGb,
             MemoryCommitLimitGb = commitLimitGb,
+            MemoryCommitPeakGb = commitPeakGb,
+            SystemCacheGb = sysCacheGb,
+            KernelPagedMb = kernelPagedMb,
+            KernelNonpagedMb = kernelNonpagedMb,
             MemoryLoadPercent = loadPct,
             NetworkRxKbps = rxKbps,
             NetworkTxKbps = txKbps
@@ -129,6 +148,28 @@ public sealed class PerformanceMetricsService
         public ulong ullAvailExtendedVirtual;
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct PERFORMANCE_INFORMATION
+    {
+        public uint cb;
+        public UIntPtr CommitTotal;
+        public UIntPtr CommitLimit;
+        public UIntPtr CommitPeak;
+        public UIntPtr PhysicalTotal;
+        public UIntPtr PhysicalAvailable;
+        public UIntPtr SystemCache;
+        public UIntPtr KernelTotal;
+        public UIntPtr KernelPaged;
+        public UIntPtr KernelNonpaged;
+        public UIntPtr PageSize;
+        public uint HandleCount;
+        public uint ProcessCount;
+        public uint ThreadCount;
+    }
+
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool GlobalMemoryStatusEx(ref MEMORYSTATUSEX lpBuffer);
+
+    [DllImport("psapi.dll", SetLastError = true)]
+    private static extern bool GetPerformanceInfo(out PERFORMANCE_INFORMATION pPerformanceInformation, uint cb);
 }

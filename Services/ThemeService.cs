@@ -1,12 +1,34 @@
+using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Interop;
 using System.Windows.Media;
 
 namespace SpecPulse.Services;
 
 public static class ThemeService
 {
+    public static bool CurrentIsDark { get; private set; } = true;
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+
+    public static void ApplyWindowTitleBar(Window window, bool isDark)
+    {
+        try
+        {
+            var hwnd = new WindowInteropHelper(window).Handle;
+            if (hwnd == IntPtr.Zero) return;
+            int value = isDark ? 1 : 0;
+            // DWMWA_USE_IMMERSIVE_DARK_MODE (20 for Win11 / Win10 20H1+, fallback 19 for older Win10)
+            if (DwmSetWindowAttribute(hwnd, 20, ref value, sizeof(int)) != 0)
+                DwmSetWindowAttribute(hwnd, 19, ref value, sizeof(int));
+        }
+        catch { }
+    }
+
     public static void ApplyTheme(bool isDark)
     {
+        CurrentIsDark = isDark;
         var res = System.Windows.Application.Current.Resources;
 
         if (isDark)
@@ -62,6 +84,12 @@ public static class ThemeService
             SetBrush(res, "TextPrimary", "#0F172A");
             SetBrush(res, "TextSecondary", "#475569");
             SetBrush(res, "TextMuted", "#64748B");
+        }
+
+        if (System.Windows.Application.Current is not null)
+        {
+            foreach (Window w in System.Windows.Application.Current.Windows)
+                ApplyWindowTitleBar(w, isDark);
         }
     }
 

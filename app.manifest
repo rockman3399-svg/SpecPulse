@@ -4,8 +4,8 @@
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v2">
     <security>
       <requestedPrivileges xmlns="urn:schemas-microsoft-com:asm.v3">
-        <!-- Uses asInvoker so the app starts cleanly; UI provides a one-click Relaunch as Administrator button for full kernel sensors -->
-        <requestedExecutionLevel level="asInvoker" uiAccess="false" />
+        <!-- Runs as Administrator by default for full hardware sensor access and device control -->
+        <requestedExecutionLevel level="requireAdministrator" uiAccess="false" />
       </requestedPrivileges>
     </security>
   </trustInfo>

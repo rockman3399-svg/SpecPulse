@@ -72,6 +72,32 @@ public sealed class StaticInfoService
 
         var uptime = TimeSpan.FromMilliseconds(Environment.TickCount64);
         items.Add(Item("Lbl_Uptime", "Uptime", $"{(int)uptime.TotalDays}d {uptime.Hours:00}h {uptime.Minutes:00}m"));
+        items.Add(Item("Lbl_LastBoot", "Last Boot", (DateTime.Now - uptime).ToString("yyyy-MM-dd HH:mm")));
+        items.Add(Item("Lbl_SystemDir", "System Directory", Environment.SystemDirectory));
+        items.Add(Item("Lbl_TimeZone", "Time Zone", TimeZoneInfo.Local.DisplayName));
+        items.Add(Item("Lbl_Language", "System Language", System.Globalization.CultureInfo.CurrentUICulture.Name));
+        items.Add(Item("Lbl_DotNet", ".NET Runtime", RuntimeInformation.FrameworkDescription));
+
+        // HWiNFO-style platform & security flags
+        try
+        {
+            using var ctrlKey = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control");
+            if (ctrlKey?.GetValue("PEFirmwareType") is int fwType)
+                items.Add(Item("Lbl_BootMode", "Boot Mode", fwType == 2 ? "UEFI" : "Legacy BIOS"));
+
+            using var sbKey = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\SecureBoot\State");
+            if (sbKey?.GetValue("UEFISecureBootEnabled") is int sb)
+                items.Add(Item("Lbl_SecureBoot", "Secure Boot", sb == 1 ? "Enabled" : "Disabled"));
+
+            using var hvciKey = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\DeviceGuard\Scenarios\HypervisorEnforcedCodeIntegrity");
+            if (hvciKey?.GetValue("Enabled") is int hvci)
+                items.Add(Item("Lbl_Hvci", "HVCI (Memory Integrity)", hvci == 1 ? "Enabled" : "Disabled"));
+
+            using var ciKey = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\CI\Config");
+            if (ciKey?.GetValue("VulnerableDriverBlocklistEnable") is int vdb)
+                items.Add(Item("Lbl_DriverBlocklist", "Driver Blocklist", vdb == 1 ? "Enabled (blocks WinRing0)" : "Disabled"));
+        }
+        catch { }
         return items;
     }
 
@@ -81,7 +107,7 @@ public sealed class StaticInfoService
         try
         {
             using var searcher = new ManagementObjectSearcher(
-                "SELECT Name, Manufacturer, NumberOfCores, NumberOfLogicalProcessors, CurrentClockSpeed, MaxClockSpeed, SocketDesignation, VirtualizationFirmwareEnabled, L2CacheSize, L3CacheSize FROM Win32_Processor");
+                "SELECT Name, Manufacturer, Description, NumberOfCores, NumberOfLogicalProcessors, CurrentClockSpeed, MaxClockSpeed, ExtClock, CurrentVoltage, ProcessorId, SocketDesignation, VirtualizationFirmwareEnabled, L2CacheSize, L3CacheSize FROM Win32_Processor");
             uint l1CacheKb = 0;
             try
             {
@@ -100,10 +126,31 @@ public sealed class StaticInfoService
                 var group = idx == 0 ? "CPU" : $"CPU #{idx + 1}";
                 items.Add(Item("Lbl_Name", "Model", Str(obj["Name"]), group));
                 items.Add(Item("Lbl_Manufacturer", "Manufacturer", Str(obj["Manufacturer"]), group));
+                var desc = Str(obj["Description"], string.Empty);
+                if (!string.IsNullOrEmpty(desc))
+                    items.Add(Item("Lbl_Stepping", "Code Name / Stepping", desc, group));
                 items.Add(Item("Lbl_Cores", "Physical Cores", Str(obj["NumberOfCores"]), group));
                 items.Add(Item("Lbl_Logical", "Logical Processors", Str(obj["NumberOfLogicalProcessors"]), group));
                 items.Add(Item("Lbl_BaseClock", "Base Clock", $"{Str(obj["CurrentClockSpeed"])} MHz", group));
                 items.Add(Item("Lbl_MaxClock", "Max Clock", $"{Str(obj["MaxClockSpeed"])} MHz", group));
+                if (obj["ExtClock"] is uint ext && ext > 0)
+                {
+                    items.Add(Item("Lbl_ExtClock", "External Clock", $"{ext} MHz", group));
+                    if (ext > 102)
+                        items.Add(Item("Lbl_OcStatus", "OC Status", $"BCLK OC Detected ({ext} MHz)", group));
+                }
+                if (obj["CurrentClockSpeed"] is uint curClk && obj["MaxClockSpeed"] is uint maxClk && maxClk > 0)
+                {
+                    if (curClk > maxClk)
+                        items.Add(Item("Lbl_OcStatus", "OC Status", $"Overclocked ({curClk} MHz > {maxClk} MHz)", group));
+                    else if (obj["ExtClock"] is not uint e || e <= 102)
+                        items.Add(Item("Lbl_OcStatus", "OC Status", "Stock / Auto Boost", group));
+                }
+                if (obj["CurrentVoltage"] is ushort rawVolt && rawVolt > 0)
+                    items.Add(Item("Lbl_Voltage", "Voltage", $"{rawVolt / 10.0:0.0} V", group));
+                var procId = Str(obj["ProcessorId"], string.Empty);
+                if (!string.IsNullOrEmpty(procId))
+                    items.Add(Item("Lbl_ProcessorId", "Processor ID", procId, group));
                 items.Add(Item("Lbl_Socket", "Socket", Str(obj["SocketDesignation"]), group));
                 if (obj["VirtualizationFirmwareEnabled"] is bool virt)
                     items.Add(Item("Lbl_Virtualization", "Virtualization", virt ? "Enabled" : "Disabled", group));
@@ -135,7 +182,7 @@ public sealed class StaticInfoService
         try
         {
             using var searcher = new ManagementObjectSearcher(
-                "SELECT DeviceLocator, BankLabel, Manufacturer, Capacity, Speed, ConfiguredClockSpeed, SMBIOSMemoryType, PartNumber FROM Win32_PhysicalMemory");
+                "SELECT DeviceLocator, BankLabel, Manufacturer, Capacity, Speed, ConfiguredClockSpeed, ConfiguredVoltage, FormFactor, DataWidth, TotalWidth, SMBIOSMemoryType, PartNumber, SerialNumber FROM Win32_PhysicalMemory");
             foreach (var obj in searcher.Get().Cast<ManagementObject>())
             {
                 slotCount++;
@@ -150,8 +197,46 @@ public sealed class StaticInfoService
                 modules.Add(Item("Lbl_Capacity", "Capacity", $"{cap / (1024.0 * 1024 * 1024):0.##} GB", slot));
                 modules.Add(Item("Lbl_MemoryType", "Type", memType, slot));
                 modules.Add(Item("Lbl_Speed", "Speed", speed is not null ? $"{speed} MT/s" : "N/A", slot));
+                var ratedSpeed = obj["Speed"] is uint rs ? (int)rs : 0;
+                var cfgSpeed = obj["ConfiguredClockSpeed"] is uint cs ? (int)cs : ratedSpeed;
+                if (cfgSpeed > 0)
+                {
+                    string ramProfile;
+                    if (ratedSpeed > 0 && cfgSpeed > ratedSpeed)
+                        ramProfile = $"XMP / OC ({cfgSpeed} > {ratedSpeed} MT/s)";
+                    else if ((memType.Contains("DDR4", StringComparison.OrdinalIgnoreCase) && cfgSpeed >= 2933) ||
+                             (memType.Contains("DDR5", StringComparison.OrdinalIgnoreCase) && cfgSpeed >= 5200))
+                        ramProfile = $"XMP / High-Speed ({cfgSpeed} MT/s)";
+                    else
+                        ramProfile = "Standard (JEDEC)";
+                    modules.Add(Item("Lbl_OcStatus", "Profile / OC", ramProfile, slot));
+                }
                 modules.Add(Item("Lbl_Manufacturer", "Manufacturer", Str(obj["Manufacturer"]), slot));
                 modules.Add(Item("Lbl_PartNumber", "Part Number", Str(obj["PartNumber"]), slot));
+                var ser = Str(obj["SerialNumber"], string.Empty);
+                if (!string.IsNullOrEmpty(ser))
+                    modules.Add(Item("Lbl_Serial", "Serial Number", ser, slot));
+                if (!string.IsNullOrEmpty(bank))
+                    modules.Add(Item("Lbl_Bank", "Bank", bank, slot));
+                if (obj["ConfiguredVoltage"] is uint mv && mv > 0)
+                    modules.Add(Item("Lbl_Voltage", "Voltage", $"{mv / 1000.0:0.00} V", slot));
+                if (obj["FormFactor"] is ushort ff && ff > 0)
+                {
+                    var ffName = ff switch
+                    {
+                        8 => "DIMM",
+                        12 => "SODIMM",
+                        13 => "SRIMM",
+                        _ => $"Code {ff}"
+                    };
+                    modules.Add(Item("Lbl_FormFactor", "Form Factor", ffName, slot));
+                }
+                if (obj["DataWidth"] is ushort dw && dw > 0)
+                {
+                    var tw = obj["TotalWidth"] is ushort t ? t : dw;
+                    var ecc = tw > dw ? "Yes" : "No";
+                    modules.Add(Item("Lbl_BusWidth", "Data Width / ECC", $"{dw}-bit (ECC: {ecc})", slot));
+                }
             }
         }
         catch { }
@@ -225,7 +310,7 @@ public sealed class StaticInfoService
         try
         {
             using var searcher = new ManagementObjectSearcher(
-                "SELECT Name, AdapterCompatibility, VideoProcessor, DriverVersion, DriverDate, AdapterRAM, CurrentHorizontalResolution, CurrentVerticalResolution, CurrentRefreshRate FROM Win32_VideoController");
+                "SELECT Name, AdapterCompatibility, VideoProcessor, DriverVersion, DriverDate, AdapterRAM, CurrentHorizontalResolution, CurrentVerticalResolution, CurrentRefreshRate, PNPDeviceID FROM Win32_VideoController");
             var idx = 0;
             foreach (var obj in searcher.Get().Cast<ManagementObject>())
             {
@@ -236,6 +321,9 @@ public sealed class StaticInfoService
                 var vendor = obj["AdapterCompatibility"]?.ToString()?.Trim();
                 if (!string.IsNullOrEmpty(vendor))
                     items.Add(Item("Lbl_Manufacturer", "Manufacturer", vendor, group));
+                var subvendor = ResolveGpuSubvendor(Str(obj["PNPDeviceID"], string.Empty));
+                if (!string.IsNullOrEmpty(subvendor))
+                    items.Add(Item("Lbl_Subvendor", "Subvendor", subvendor, group));
                 var chip = obj["VideoProcessor"]?.ToString()?.Trim();
                 if (!string.IsNullOrEmpty(chip))
                     items.Add(Item("Lbl_VideoProcessor", "GPU Chip", chip, group));
@@ -271,7 +359,81 @@ public sealed class StaticInfoService
         }
         catch { }
 
+        // Connected monitors (Speccy-style, e.g. HP V193b)
+        try
+        {
+            using var monSearcher = new ManagementObjectSearcher(
+                @"root\wmi",
+                "SELECT ManufacturerName, UserFriendlyName, SerialNumberID, YearOfManufacture FROM WmiMonitorID WHERE Active = TRUE");
+            var mIdx = 1;
+            foreach (var obj in monSearcher.Get().Cast<ManagementObject>())
+            {
+                var mfg = DecodeWmiString(obj["ManufacturerName"] as ushort[]);
+                var name = DecodeWmiString(obj["UserFriendlyName"] as ushort[]);
+                var serial = DecodeWmiString(obj["SerialNumberID"] as ushort[]);
+                var display = string.IsNullOrWhiteSpace(name) ? (string.IsNullOrWhiteSpace(mfg) ? "Generic Monitor" : mfg) : name;
+                var group = $"Monitor #{mIdx} {display}";
+                items.Add(Item("Lbl_Name", "Model", display, group));
+                if (!string.IsNullOrWhiteSpace(mfg))
+                    items.Add(Item("Lbl_Manufacturer", "Manufacturer", mfg, group));
+                if (!string.IsNullOrWhiteSpace(serial))
+                    items.Add(Item("Lbl_Serial", "Serial Number", serial, group));
+                if (obj["YearOfManufacture"] is ushort yr && yr > 1990)
+                    items.Add(Item("Lbl_Year", "Manufacture Year", yr.ToString(), group));
+                mIdx++;
+            }
+        }
+        catch { }
+
         return items;
+    }
+
+    private static string ResolveGpuSubvendor(string pnpDeviceId)
+    {
+        var idx = pnpDeviceId.IndexOf("SUBSYS_", StringComparison.OrdinalIgnoreCase);
+        if (idx < 0 || idx + 15 > pnpDeviceId.Length)
+            return string.Empty;
+
+        var subVendorId = pnpDeviceId.Substring(idx + 11, 4).ToUpperInvariant();
+        var vendorName = subVendorId switch
+        {
+            "1043" => "ASUSTeK Computer Inc.",
+            "1458" => "Gigabyte Technology",
+            "1462" => "MSI (Micro-Star International)",
+            "1849" => "ASRock",
+            "19DA" => "ZOTAC",
+            "3842" => "EVGA",
+            "1569" => "Palit",
+            "1B4C" => "GALAX / KFA2",
+            "196E" => "PNY",
+            "10B0" => "Gainward",
+            "107D" => "Leadtek",
+            "7377" => "Colorful",
+            "1DA2" => "Sapphire",
+            "148C" => "PowerColor",
+            "1682" => "XFX",
+            "10DE" => "NVIDIA",
+            "1002" => "AMD",
+            "8086" => "Intel",
+            "1028" => "Dell",
+            "103C" => "HP",
+            "17AA" => "Lenovo",
+            "1025" => "Acer",
+            "1558" => "Clevo",
+            "1B0A" => "Pegatron",
+            _ => string.Empty
+        };
+
+        return string.IsNullOrEmpty(vendorName)
+            ? $"0x{subVendorId}"
+            : $"{vendorName} (0x{subVendorId})";
+    }
+
+    private static string DecodeWmiString(ushort[]? data)
+    {
+        if (data is null || data.Length == 0) return string.Empty;
+        var chars = data.TakeWhile(c => c != 0).Select(c => (char)c).ToArray();
+        return new string(chars).Trim();
     }
 
     private static string ClassifyGpuRole(string name)
@@ -353,15 +515,19 @@ public sealed class StaticInfoService
     {
         var items = new List<InfoItem>();
         var physicalDisks = ReadMsftPhysicalDisks();
+        var sataSmartList = SataSmartService.ReadAll();
         try
         {
             using var searcher = new ManagementObjectSearcher(
-                "SELECT Index, Model, InterfaceType, MediaType, Size, SerialNumber FROM Win32_DiskDrive");
+                "SELECT Index, Model, InterfaceType, MediaType, Size, SerialNumber, FirmwareRevision, PNPDeviceID FROM Win32_DiskDrive");
             var diskIndex = 1;
+            var usedSataIndices = new HashSet<int>();
             foreach (var obj in searcher.Get().Cast<ManagementObject>())
             {
                 var model = Str(obj["Model"], "Disk");
                 var serial = Str(obj["SerialNumber"], string.Empty);
+                var firmware = Str(obj["FirmwareRevision"], string.Empty);
+                var pnpId = Str(obj["PNPDeviceID"], string.Empty);
                 var physicalIdx = obj["Index"] is uint pIdx ? (int)pIdx : diskIndex - 1;
                 var match = physicalDisks.FirstOrDefault(d =>
                     (!string.IsNullOrEmpty(serial) && d.Serial.Equals(serial, StringComparison.OrdinalIgnoreCase)) ||
@@ -374,6 +540,8 @@ public sealed class StaticInfoService
                 var sizeBytes = obj["Size"] is ulong s ? s : 0UL;
                 items.Add(Item("Lbl_Name", "Model", model, group));
                 items.Add(Item("Lbl_Capacity", "Capacity", sizeBytes > 0 ? $"{sizeBytes / (1000.0 * 1000 * 1000):0.##} GB" : "N/A", group));
+                if (!string.IsNullOrEmpty(firmware))
+                    items.Add(Item("Lbl_Firmware", "Firmware", firmware, group));
                 items.Add(Item("Lbl_Interface", "Interface", match.BusLabel ?? Str(obj["InterfaceType"]), group));
                 items.Add(Item("Lbl_MediaType", "Media Type", match.MediaLabel ?? Str(obj["MediaType"]), group));
                 if (!string.IsNullOrEmpty(match.ProtocolHint))
@@ -402,6 +570,60 @@ public sealed class StaticInfoService
                         items.Add(Item("Lbl_SmartUnsafeShutdowns", "Unsafe Shutdowns", $"{nvme.UnsafeShutdowns:N0}", group));
                         items.Add(Item("Lbl_SmartMediaErrors", "Media / Data Errors", $"{nvme.MediaErrors:N0}", group));
                         items.Add(Item("Lbl_SmartErrorLog", "Error Log Entries", $"{nvme.ErrorLogEntries:N0}", group));
+                    }
+                }
+                else if (sataSmartList.Count > 0)
+                {
+                    int matchedIdx = -1;
+                    if (!string.IsNullOrEmpty(pnpId))
+                    {
+                        for (int k = 0; k < sataSmartList.Count; k++)
+                        {
+                            if (!usedSataIndices.Contains(k) &&
+                                sataSmartList[k].InstanceName.StartsWith(pnpId, StringComparison.OrdinalIgnoreCase))
+                            {
+                                matchedIdx = k;
+                                break;
+                            }
+                        }
+                    }
+
+                    // Fallback only when a single unmatched SATA SMART entry remains
+                    if (matchedIdx < 0 && sataSmartList.Count - usedSataIndices.Count == 1)
+                    {
+                        for (int k = 0; k < sataSmartList.Count; k++)
+                        {
+                            if (!usedSataIndices.Contains(k))
+                            {
+                                matchedIdx = k;
+                                break;
+                            }
+                        }
+                    }
+
+                    if (matchedIdx >= 0)
+                    {
+                        usedSataIndices.Add(matchedIdx);
+                        var sata = sataSmartList[matchedIdx].Info;
+                    if (sata.HealthPercent.HasValue)
+                        items.Add(Item("Lbl_SmartHealth", "Health Status", $"Good ({sata.HealthPercent.Value}%)", group));
+                    if (sata.TemperatureC.HasValue)
+                        items.Add(Item("Lbl_SmartTemp", "SMART Temp", $"{sata.TemperatureC.Value} °C", group));
+                    if (sata.TotalWrittenGib.HasValue)
+                        items.Add(Item("Lbl_SmartDataWritten", "Total Host Writes", $"{sata.TotalWrittenGib.Value:N0} GB", group));
+                    if (sata.TotalReadGib.HasValue)
+                        items.Add(Item("Lbl_SmartDataRead", "Total Host Reads", $"{sata.TotalReadGib.Value:N0} GB", group));
+                    if (sata.PowerCycles.HasValue)
+                        items.Add(Item("Lbl_SmartPowerCycles", "Power Cycles", $"{sata.PowerCycles.Value:N0}", group));
+                    if (sata.PowerOnHours.HasValue)
+                        items.Add(Item("Lbl_SmartPowerOn", "Power-On Hours", $"{sata.PowerOnHours.Value:N0} h", group));
+
+                    var attrGroup = $"#{diskIndex} SMART Attributes ({model})";
+                    foreach (var attr in sata.Attributes)
+                    {
+                        items.Add(Item($"SMART_{attr.Id:X2}", $"{attr.Id:X2}  {attr.Name}",
+                            $"Cur: {attr.Current}  |  Worst: {attr.Worst}  |  Thr: {attr.Threshold}  |  Raw: {attr.RawHex}", attrGroup));
+                    }
                     }
                 }
                 items.Add(Item("Lbl_Serial", "Serial Number", string.IsNullOrEmpty(serial) ? "N/A" : serial, group));
@@ -514,6 +736,22 @@ public sealed class StaticInfoService
     private static List<InfoItem> CollectNetwork()
     {
         var items = new List<InfoItem>();
+        var adapterMeta = new Dictionary<string, (string Manufacturer, string ServiceName)>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            using var wmi = new ManagementObjectSearcher(
+                "SELECT Name, Manufacturer, ServiceName FROM Win32_NetworkAdapter WHERE Name IS NOT NULL");
+            foreach (var obj in wmi.Get().Cast<ManagementObject>())
+            {
+                var n = Str(obj["Name"], string.Empty);
+                var mfg = Str(obj["Manufacturer"], string.Empty);
+                var svc = Str(obj["ServiceName"], string.Empty);
+                if (!string.IsNullOrEmpty(n) && (!string.IsNullOrEmpty(mfg) || !string.IsNullOrEmpty(svc)))
+                    adapterMeta[n] = (mfg, svc);
+            }
+        }
+        catch { }
+
         try
         {
             foreach (var nic in NetworkInterface.GetAllNetworkInterfaces()
@@ -525,6 +763,13 @@ public sealed class StaticInfoService
                            nic.Name.Contains("藍牙");
                 var group = isBt ? $"[Bluetooth] {nic.Name}" : nic.Name;
                 items.Add(Item("Lbl_Name", "Model", nic.Description, group));
+                if (adapterMeta.TryGetValue(nic.Description, out var meta))
+                {
+                    if (!string.IsNullOrEmpty(meta.Manufacturer))
+                        items.Add(Item("Lbl_Manufacturer", "Manufacturer", meta.Manufacturer, group));
+                    if (!string.IsNullOrEmpty(meta.ServiceName))
+                        items.Add(Item("Lbl_ServiceName", "Service Name", meta.ServiceName, group));
+                }
                 items.Add(Item("Lbl_Status", "Status", nic.OperationalStatus.ToString(), group));
                 items.Add(Item("Lbl_LinkSpeed", "Link Speed", $"{nic.Speed / 1_000_000.0:0} Mbps", group));
                 items.Add(Item("Lbl_MAC", "MAC Address", FormatMac(nic.GetPhysicalAddress().GetAddressBytes()), group));

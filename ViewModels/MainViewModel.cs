@@ -90,6 +90,13 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private readonly List<double?> _cpuTempHistory = new();
     private readonly List<double?> _gpuTempHistory = new();
     private readonly List<double?> _storageTempHistory = new();
+    private readonly List<double?> _cpuUsageHistory = new();
+    private readonly List<double?> _ramUsageHistory = new();
+    private readonly List<double?> _gpu0UsageHistory = new();
+    private readonly List<double?> _gpu1UsageHistory = new();
+    private readonly List<double?> _diskUsageHistory = new();
+    private readonly List<double?> _netRxHistory = new();
+    private readonly List<double?> _netTxHistory = new();
 
     private HardwareCategory _selectedCategory = HardwareCategory.Summary;
     private string _lastUpdatedText = "--:--:--";
@@ -100,6 +107,47 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private string _cpuLegendValue = "N/A";
     private string _gpuLegendValue = "N/A";
     private string _storageLegendValue = "N/A";
+
+    private PointCollection _cpuUsageChartPoints = new();
+    private PointCollection _ramUsageChartPoints = new();
+    private PointCollection _gpu0UsageChartPoints = new();
+    private PointCollection _gpu1UsageChartPoints = new();
+    private PointCollection _diskUsageChartPoints = new();
+    private PointCollection _netUsageChartPoints = new();
+    private PointCollection _netTxChartPoints = new();
+    private PointCollection _cpuUsageAreaPoints = new();
+    private PointCollection _ramUsageAreaPoints = new();
+    private PointCollection _gpu0UsageAreaPoints = new();
+    private PointCollection _gpu1UsageAreaPoints = new();
+    private PointCollection _diskUsageAreaPoints = new();
+    private PointCollection _netUsageAreaPoints = new();
+    private string _cpuUsageLegend = "0%";
+    private string _ramUsageLegend = "0%";
+    private string _gpu0UsageLegend = "N/A";
+    private string _gpu1UsageLegend = "N/A";
+    private bool _hasGpu1;
+    private string _diskUsageLegend = "N/A";
+    private string _netUsageLegend = "↓0 ↑0 Kbps";
+    private string _netMaxLabel = "100 Kbps";
+    private string _ramMaxLabel = "100%";
+    private string _alertStatusText = string.Empty;
+    private bool _hasActiveAlert;
+
+    public AppSettings Settings => _settings;
+
+    public string AlertStatusText
+    {
+        get => _alertStatusText;
+        private set { _alertStatusText = value; OnPropertyChanged(); }
+    }
+
+    public bool HasActiveAlert
+    {
+        get => _hasActiveAlert;
+        private set { _hasActiveAlert = value; OnPropertyChanged(); }
+    }
+
+    public void SaveSettings() => SettingsService.Save(_settings);
 
     public LocalizationService Loc { get; } = new();
 
@@ -313,6 +361,138 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         private set { _storageChartPoints = value; OnPropertyChanged(); }
     }
 
+    public PointCollection CpuUsageChartPoints
+    {
+        get => _cpuUsageChartPoints;
+        private set { _cpuUsageChartPoints = value; OnPropertyChanged(); }
+    }
+
+    public PointCollection RamUsageChartPoints
+    {
+        get => _ramUsageChartPoints;
+        private set { _ramUsageChartPoints = value; OnPropertyChanged(); }
+    }
+
+    public PointCollection Gpu0UsageChartPoints
+    {
+        get => _gpu0UsageChartPoints;
+        private set { _gpu0UsageChartPoints = value; OnPropertyChanged(); }
+    }
+
+    public PointCollection Gpu1UsageChartPoints
+    {
+        get => _gpu1UsageChartPoints;
+        private set { _gpu1UsageChartPoints = value; OnPropertyChanged(); }
+    }
+
+    public PointCollection DiskUsageChartPoints
+    {
+        get => _diskUsageChartPoints;
+        private set { _diskUsageChartPoints = value; OnPropertyChanged(); }
+    }
+
+    public PointCollection NetUsageChartPoints
+    {
+        get => _netUsageChartPoints;
+        private set { _netUsageChartPoints = value; OnPropertyChanged(); }
+    }
+
+    public PointCollection NetTxChartPoints
+    {
+        get => _netTxChartPoints;
+        private set { _netTxChartPoints = value; OnPropertyChanged(); }
+    }
+
+    public PointCollection CpuUsageAreaPoints
+    {
+        get => _cpuUsageAreaPoints;
+        private set { _cpuUsageAreaPoints = value; OnPropertyChanged(); }
+    }
+
+    public PointCollection RamUsageAreaPoints
+    {
+        get => _ramUsageAreaPoints;
+        private set { _ramUsageAreaPoints = value; OnPropertyChanged(); }
+    }
+
+    public PointCollection Gpu0UsageAreaPoints
+    {
+        get => _gpu0UsageAreaPoints;
+        private set { _gpu0UsageAreaPoints = value; OnPropertyChanged(); }
+    }
+
+    public PointCollection Gpu1UsageAreaPoints
+    {
+        get => _gpu1UsageAreaPoints;
+        private set { _gpu1UsageAreaPoints = value; OnPropertyChanged(); }
+    }
+
+    public PointCollection DiskUsageAreaPoints
+    {
+        get => _diskUsageAreaPoints;
+        private set { _diskUsageAreaPoints = value; OnPropertyChanged(); }
+    }
+
+    public PointCollection NetUsageAreaPoints
+    {
+        get => _netUsageAreaPoints;
+        private set { _netUsageAreaPoints = value; OnPropertyChanged(); }
+    }
+
+    public string NetMaxLabel
+    {
+        get => _netMaxLabel;
+        private set { _netMaxLabel = value; OnPropertyChanged(); }
+    }
+
+    public string RamMaxLabel
+    {
+        get => _ramMaxLabel;
+        private set { _ramMaxLabel = value; OnPropertyChanged(); }
+    }
+
+    public string CpuUsageLegend
+    {
+        get => _cpuUsageLegend;
+        private set { _cpuUsageLegend = value; OnPropertyChanged(); }
+    }
+
+    public string RamUsageLegend
+    {
+        get => _ramUsageLegend;
+        private set { _ramUsageLegend = value; OnPropertyChanged(); }
+    }
+
+    public string Gpu0UsageLegend
+    {
+        get => _gpu0UsageLegend;
+        private set { _gpu0UsageLegend = value; OnPropertyChanged(); }
+    }
+
+    public string Gpu1UsageLegend
+    {
+        get => _gpu1UsageLegend;
+        private set { _gpu1UsageLegend = value; OnPropertyChanged(); }
+    }
+
+    public bool HasGpu1
+    {
+        get => _hasGpu1;
+        private set { _hasGpu1 = value; OnPropertyChanged(); }
+    }
+
+    public string DiskUsageLegend
+    {
+        get => _diskUsageLegend;
+        private set { _diskUsageLegend = value; OnPropertyChanged(); }
+    }
+
+    public string NetUsageLegend
+    {
+        get => _netUsageLegend;
+        private set { _netUsageLegend = value; OnPropertyChanged(); }
+    }
+
     public string CpuLegendValue
     {
         get => _cpuLegendValue;
@@ -436,6 +616,112 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         GpuChartPoints = BuildPolylinePoints(_gpuTempHistory, 680, 150, 20, 100);
         StorageChartPoints = BuildPolylinePoints(_storageTempHistory, 680, 150, 20, 100);
 
+        // Task Manager-style utilization charts
+        double? cpuLoad = _latestSensors
+            .Where(s => s.Category == HardwareCategory.CPU && s.SensorType == "Load" && s.Value.HasValue && s.SensorName.Contains("Total", StringComparison.OrdinalIgnoreCase))
+            .Select(s => (double?)s.Value!.Value)
+            .FirstOrDefault()
+            ?? _latestSensors
+                .Where(s => s.Category == HardwareCategory.CPU && s.SensorType == "Load" && s.Value.HasValue)
+                .Select(s => (double?)s.Value!.Value)
+                .FirstOrDefault();
+
+        double ramLoad = _latestPerf.MemoryLoadPercent;
+
+        var gpuLoads = _latestSensors
+            .Where(s => s.Category == HardwareCategory.Graphics && s.SensorType == "Load" && s.Value.HasValue && s.SensorName.Contains("Core", StringComparison.OrdinalIgnoreCase))
+            .GroupBy(s => s.HardwareName)
+            .Select(g => (double?)g.First().Value!.Value)
+            .ToList();
+        double? gpu0Load = gpuLoads.Count > 0 ? gpuLoads[0] : null;
+        double? gpu1Load = gpuLoads.Count > 1 ? gpuLoads[1] : null;
+        HasGpu1 = gpuLoads.Count > 1;
+
+        double? diskLoad = _latestSensors
+            .Where(s => s.Category == HardwareCategory.Storage && s.SensorType == "Load" && s.Value.HasValue && s.SensorName.Contains("Total", StringComparison.OrdinalIgnoreCase))
+            .Select(s => (double?)s.Value!.Value)
+            .FirstOrDefault()
+            ?? _latestSensors
+                .Where(s => s.Category == HardwareCategory.Storage && s.SensorType == "Load" && s.Value.HasValue)
+                .Select(s => (double?)s.Value!.Value)
+                .FirstOrDefault();
+
+        double diskReadBps = _latestSensors
+            .Where(s => s.Category == HardwareCategory.Storage && s.SensorType == "Throughput" && s.Value.HasValue && s.SensorName.Contains("Read", StringComparison.OrdinalIgnoreCase))
+            .Sum(s => (double)s.Value!.Value);
+        double diskWriteBps = _latestSensors
+            .Where(s => s.Category == HardwareCategory.Storage && s.SensorType == "Throughput" && s.Value.HasValue && s.SensorName.Contains("Write", StringComparison.OrdinalIgnoreCase))
+            .Sum(s => (double)s.Value!.Value);
+
+        var rxKbps = _latestPerf.NetworkRxKbps;
+        var txKbps = _latestPerf.NetworkTxKbps;
+
+        AddHistory(_cpuUsageHistory, cpuLoad);
+        AddHistory(_ramUsageHistory, ramLoad);
+        AddHistory(_gpu0UsageHistory, gpu0Load);
+        AddHistory(_gpu1UsageHistory, gpu1Load);
+        AddHistory(_diskUsageHistory, diskLoad);
+        AddHistory(_netRxHistory, rxKbps);
+        AddHistory(_netTxHistory, txKbps);
+
+        CpuUsageLegend = cpuLoad.HasValue ? $"{cpuLoad.Value:0}%" : "N/A";
+        RamUsageLegend = _latestPerf.MemoryTotalGb > 0
+            ? $"{_latestPerf.MemoryUsedGb:0.0}/{_latestPerf.MemoryTotalGb:0.0} GB ({ramLoad:0}%)"
+            : $"{ramLoad:0}%";
+        var gpuMemUsedMb = _latestSensors
+            .Where(s => s.Category == HardwareCategory.Graphics && s.SensorType == "SmallData" && s.Value.HasValue && s.SensorName.Contains("Memory Used", StringComparison.OrdinalIgnoreCase))
+            .Select(s => (double?)s.Value!.Value)
+            .FirstOrDefault();
+        var gpuMemTotalMb = _latestSensors
+            .Where(s => s.Category == HardwareCategory.Graphics && s.SensorType == "SmallData" && s.Value.HasValue && s.SensorName.Contains("Memory Total", StringComparison.OrdinalIgnoreCase))
+            .Select(s => (double?)s.Value!.Value)
+            .FirstOrDefault();
+
+        var gpuVramText = (gpuMemUsedMb.HasValue && gpuMemTotalMb.HasValue && gpuMemTotalMb.Value > 0)
+            ? $" · {gpuMemUsedMb.Value / 1024.0:0.0}/{gpuMemTotalMb.Value / 1024.0:0.0} GB"
+            : string.Empty;
+
+        Gpu0UsageLegend = gpu0Load.HasValue
+            ? (gpuTemp.HasValue ? $"{gpu0Load.Value:0}% ({FormatTemp(gpuTemp)}){gpuVramText}" : $"{gpu0Load.Value:0}%{gpuVramText}")
+            : "N/A";
+        Gpu1UsageLegend = gpu1Load.HasValue ? $"{gpu1Load.Value:0}%" : "N/A";
+        if (diskReadBps > 0 || diskWriteBps > 0)
+        {
+            var rKb = diskReadBps / 1024.0;
+            var wKb = diskWriteBps / 1024.0;
+            var speedText = (rKb >= 1024 || wKb >= 1024)
+                ? $"R {rKb / 1024:0.0} W {wKb / 1024:0.0} MB/s"
+                : $"R {rKb:0.0} W {wKb:0.0} KB/s";
+            DiskUsageLegend = diskLoad.HasValue ? $"{diskLoad.Value:0}% · {speedText}" : speedText;
+        }
+        else
+        {
+            DiskUsageLegend = diskLoad.HasValue ? $"{diskLoad.Value:0}%" : "N/A";
+        }
+
+        var rxDisp = rxKbps >= 1000 ? $"{rxKbps / 1000:0.0} Mbps" : $"{rxKbps:0} Kbps";
+        var txDisp = txKbps >= 1000 ? $"{txKbps / 1000:0.0} Mbps" : $"{txKbps:0} Kbps";
+        NetUsageLegend = $"↓{rxDisp}  ↑{txDisp}";
+
+        double netMax = Math.Max(100, _netRxHistory.Concat(_netTxHistory).Where(v => v.HasValue).Select(v => v!.Value).DefaultIfEmpty(100).Max());
+        NetMaxLabel = netMax >= 1000 ? $"{netMax / 1000:0.0} Mbps" : $"{netMax:0} Kbps";
+        RamMaxLabel = _latestPerf.MemoryTotalGb > 0 ? $"{_latestPerf.MemoryTotalGb:0.0} GB" : "100%";
+
+        CpuUsageChartPoints = BuildPolylinePoints(_cpuUsageHistory, 200, 60, 0, 100);
+        RamUsageChartPoints = BuildPolylinePoints(_ramUsageHistory, 200, 60, 0, 100);
+        Gpu0UsageChartPoints = BuildPolylinePoints(_gpu0UsageHistory, 200, 60, 0, 100);
+        Gpu1UsageChartPoints = BuildPolylinePoints(_gpu1UsageHistory, 200, 60, 0, 100);
+        DiskUsageChartPoints = BuildPolylinePoints(_diskUsageHistory, 200, 60, 0, 100);
+        NetUsageChartPoints = BuildPolylinePoints(_netRxHistory, 200, 60, 0, netMax);
+        NetTxChartPoints = BuildPolylinePoints(_netTxHistory, 200, 60, 0, netMax);
+
+        CpuUsageAreaPoints = BuildAreaPoints(CpuUsageChartPoints, 60);
+        RamUsageAreaPoints = BuildAreaPoints(RamUsageChartPoints, 60);
+        Gpu0UsageAreaPoints = BuildAreaPoints(Gpu0UsageChartPoints, 60);
+        Gpu1UsageAreaPoints = BuildAreaPoints(Gpu1UsageChartPoints, 60);
+        DiskUsageAreaPoints = BuildAreaPoints(DiskUsageChartPoints, 60);
+        NetUsageAreaPoints = BuildAreaPoints(NetUsageChartPoints, 60);
+
         UpdateNavBadges(cpuTemp, gpuTemp, storageTemp);
         UpdateSummaryCards(cpuTemp, gpuTemp, storageTemp);
         RefreshCategoryView();
@@ -444,6 +730,37 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         // NotifyIcon.Text has a 63-char limit on Windows
         var tip = $"SpecPulse\nCPU: {CpuLegendValue} | GPU: {GpuLegendValue}\nSSD: {StorageLegendValue}";
         TrayTooltipText = tip.Length > 63 ? tip[..63] : tip;
+
+        EvaluateAlerts(cpuTemp, gpuTemp, storageTemp, cpuLoad, ramLoad);
+    }
+
+    private void EvaluateAlerts(double? cpuTemp, double? gpuTemp, double? storageTemp, double? cpuLoad, double ramLoad)
+    {
+        var alerts = new List<string>();
+        if (_settings.CpuTempWarnC > 0 && cpuTemp.HasValue && cpuTemp.Value >= _settings.CpuTempWarnC)
+            alerts.Add($"CPU {FormatTemp(cpuTemp)} ≥ {_settings.CpuTempWarnC:0}°C");
+        if (_settings.GpuTempWarnC > 0 && gpuTemp.HasValue && gpuTemp.Value >= _settings.GpuTempWarnC)
+            alerts.Add($"GPU {FormatTemp(gpuTemp)} ≥ {_settings.GpuTempWarnC:0}°C");
+        if (_settings.DiskTempWarnC > 0 && storageTemp.HasValue && storageTemp.Value >= _settings.DiskTempWarnC)
+            alerts.Add($"Disk {FormatTemp(storageTemp)} ≥ {_settings.DiskTempWarnC:0}°C");
+        if (_settings.CpuUsageWarnPct > 0 && cpuLoad.HasValue && cpuLoad.Value >= _settings.CpuUsageWarnPct)
+            alerts.Add($"CPU {cpuLoad.Value:0}% ≥ {_settings.CpuUsageWarnPct:0}%");
+        if (_settings.RamUsageWarnPct > 0 && ramLoad >= _settings.RamUsageWarnPct)
+            alerts.Add($"RAM {ramLoad:0}% ≥ {_settings.RamUsageWarnPct:0}%");
+
+        if (_settings.DiskHealthLowPct > 0 && _staticData.TryGetValue(HardwareCategory.Storage, out var storageSpecs))
+        {
+            foreach (var spec in storageSpecs.Where(s => s.LabelKey == "Lbl_SmartHealth"))
+            {
+                var lp = spec.Value.IndexOf('(');
+                var pctIdx = spec.Value.IndexOf('%');
+                if (lp >= 0 && pctIdx > lp && double.TryParse(spec.Value[(lp + 1)..pctIdx], out var health) && health <= _settings.DiskHealthLowPct)
+                    alerts.Add($"SSD Health {health:0}% ≤ {_settings.DiskHealthLowPct:0}%");
+            }
+        }
+
+        HasActiveAlert = alerts.Count > 0;
+        AlertStatusText = HasActiveAlert ? "⚠ " + string.Join("  |  ", alerts) : string.Empty;
     }
 
     private void UpdateNavBadges(double? cpuTemp, double? gpuTemp, double? storageTemp)
@@ -622,7 +939,11 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         else if (SelectedCategory == HardwareCategory.RAM && _latestPerf.MemoryTotalGb > 0)
         {
             CurrentSpecs.Add(new DisplaySpecRow { Group = "Performance", Label = "In Use / Available", Value = $"{_latestPerf.MemoryUsedGb:0.0} GB / {_latestPerf.MemoryAvailableGb:0.0} GB ({_latestPerf.MemoryLoadPercent}%)" });
-            CurrentSpecs.Add(new DisplaySpecRow { Group = "Performance", Label = "Committed", Value = $"{_latestPerf.MemoryCommittedGb:0.0} GB / {_latestPerf.MemoryCommitLimitGb:0.0} GB" });
+            CurrentSpecs.Add(new DisplaySpecRow { Group = "Performance", Label = "Committed", Value = $"{_latestPerf.MemoryCommittedGb:0.0} GB / {_latestPerf.MemoryCommitLimitGb:0.0} GB (Peak: {_latestPerf.MemoryCommitPeakGb:0.0} GB)" });
+            if (_latestPerf.SystemCacheGb > 0)
+                CurrentSpecs.Add(new DisplaySpecRow { Group = "Performance", Label = "System Cache", Value = $"{_latestPerf.SystemCacheGb:0.0} GB" });
+            if (_latestPerf.KernelPagedMb > 0 || _latestPerf.KernelNonpagedMb > 0)
+                CurrentSpecs.Add(new DisplaySpecRow { Group = "Performance", Label = "Kernel Memory (Paged / Nonpaged)", Value = $"{_latestPerf.KernelPagedMb:0.0} MB / {_latestPerf.KernelNonpagedMb:0.0} MB" });
 
             var totalStr = GetSpecValue(HardwareCategory.RAM, "Lbl_TotalRam");
             if (totalStr.EndsWith(" GB", StringComparison.OrdinalIgnoreCase) &&
@@ -750,6 +1071,18 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         list.Add(value);
         if (list.Count > MaxHistoryPoints)
             list.RemoveAt(0);
+    }
+
+    private static PointCollection BuildAreaPoints(PointCollection linePoints, double height)
+    {
+        var area = new PointCollection();
+        if (linePoints.Count < 2) return area;
+
+        area.Add(new Point(linePoints[0].X, height));
+        foreach (var pt in linePoints)
+            area.Add(pt);
+        area.Add(new Point(linePoints[^1].X, height));
+        return area;
     }
 
     private static PointCollection BuildPolylinePoints(List<double?> values, double width, double height, double minVal, double maxVal)
