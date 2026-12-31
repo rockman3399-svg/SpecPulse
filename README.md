@@ -86,8 +86,10 @@ SpecPulse/
 │   └── ThemeService.cs           # 深色 / 淺色主題資源
 ├── ViewModels/
 │   └── MainViewModel.cs          # 狀態管理、圖表、輪詢與篩選
-├── App.xaml / App.xaml.cs        # 全域樣式、ComboBox 範本、單一執行個體
-├── MainWindow.xaml / .cs         # 主視窗、功能列與系統匣
+├── App.xaml / App.xaml.cs        # 全域樣式、ComboBox / ScrollBar 範本、單一執行個體
+├── MainWindow.xaml / .cs         # 主視窗、功能列、底部圖表抽屜與系統匣
+├── SettingsWindow.xaml / .cs     # 偏好設定與告警門檻視窗
+├── AboutWindow.xaml / .cs        # 關於視窗
 ├── app.manifest                  # DPI 與 UAC 設定
 ├── SpecPulse.csproj
 ├── spec.md                       # 系統規格書
